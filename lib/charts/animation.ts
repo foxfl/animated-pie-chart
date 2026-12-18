@@ -1,8 +1,6 @@
-import { SpringConfig } from "react-native-reanimated/lib/typescript/animation/springUtils";
+import type { WithSpringConfig } from "react-native-reanimated";
 
-// Animation configuration
-
-export const SPRING_CONFIG: SpringConfig = {
+export const SPRING_CONFIG: WithSpringConfig = {
   mass: 1,
   damping: 15,
   stiffness: 130,

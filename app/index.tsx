@@ -25,6 +25,7 @@ export default function Index() {
         flex: 1,
         justifyContent: "center",
         alignItems: "center",
+        gap: 24,
       }}
     >
       <PieChart
@@ -37,18 +38,12 @@ export default function Index() {
         }}
       />
 
-      <View
-        style={{
-          flex: 1,
+      <Button
+        title="Generate new data"
+        onPress={() => {
+          setData(generatePolarChartData(Math.floor(Math.random() * 5) + 2));
         }}
-      >
-        <Button
-          title="Generate new data"
-          onPress={() => {
-            setData(generatePolarChartData(Math.floor(Math.random() * 5) + 2));
-          }}
-        />
-      </View>
+      />
     </View>
   );
 }

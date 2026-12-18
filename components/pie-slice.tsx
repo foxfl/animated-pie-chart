@@ -1,12 +1,13 @@
-import { usePieSliceContext } from "@/contexts/pie-slice-context";
-import { SPRING_CONFIG } from "@/lib/charts/animation";
-import { createArcPath } from "@/lib/charts/draw";
-import { Path } from "@shopify/react-native-skia";
+import { Path } from "react-native-skia";
 import {
-  SharedValue,
   useDerivedValue,
   withSpring,
+  type SharedValue,
 } from "react-native-reanimated";
+
+import { SPRING_CONFIG } from "@/lib/charts/animation";
+import { BASE_STROKE_WIDTH, CENTER, GAP, RADIUS } from "@/lib/charts/constants";
+import { createArcPath } from "@/lib/charts/draw";
 
 export interface PieChartDataEntry {
   value: number;
@@ -14,57 +15,46 @@ export interface PieChartDataEntry {
   label: string;
 }
 
-export interface PieSliceData {
+interface PieSliceProps {
   item: PieChartDataEntry;
-  startAngle: number;
   index: number;
-  radius: number;
-  center: number;
+  startAngle: number;
   fullSweepAngle: number;
-  gap: number;
-  animatedValue: SharedValue<number>;
-  strokeWidth: number;
+  progress: SharedValue<number>;
   selectedSlice: SharedValue<number | null>;
 }
 
-export function PieSlice() {
-  const { slice } = usePieSliceContext();
+export function PieSlice({
+  item,
+  index,
+  startAngle,
+  fullSweepAngle,
+  progress,
+  selectedSlice,
+}: PieSliceProps) {
+  const path = useDerivedValue(() =>
+    createArcPath({
+      startAngle,
+      // Leave a gap, so the round caps of two slices don't touch
+      sweepAngle: Math.max(0, (fullSweepAngle - GAP) * progress.value),
+      radius: RADIUS,
+      center: CENTER,
+      strokeWidth: BASE_STROKE_WIDTH,
+    })
+  );
 
-  const {
-    index,
-    item,
-    startAngle,
-    fullSweepAngle,
-    gap,
-    animatedValue,
-    radius,
-    center,
-    strokeWidth,
-    selectedSlice,
-  } = slice;
-  const animatedStrokeWidth = useDerivedValue(() => {
-    if (selectedSlice.value === null) {
-      return withSpring(strokeWidth, SPRING_CONFIG);
-    }
-    return withSpring(
-      selectedSlice.value === index ? strokeWidth * 1.5 : strokeWidth * 0.8,
-      SPRING_CONFIG
-    );
-  });
+  // Wider for the selected slice, thinner for all others,
+  // and back to normal when nothing is selected
+  const strokeWidth = useDerivedValue(() => {
+    const selected = selectedSlice.value;
+    const target =
+      selected === null
+        ? BASE_STROKE_WIDTH
+        : selected === index
+          ? BASE_STROKE_WIDTH * 1.5
+          : BASE_STROKE_WIDTH * 0.8;
 
-  const path = useDerivedValue(() => {
-    const animatedSweep = Math.max(
-      0,
-      (fullSweepAngle - gap) * animatedValue.value
-    );
-
-    return createArcPath({
-      startAngle: startAngle,
-      endAngle: startAngle + animatedSweep,
-      radius,
-      center: center,
-      strokeWidth: strokeWidth,
-    });
+    return withSpring(target, SPRING_CONFIG);
   });
 
   return (
@@ -72,7 +62,7 @@ export function PieSlice() {
       path={path}
       color={item.color}
       style="stroke"
-      strokeWidth={animatedStrokeWidth}
+      strokeWidth={strokeWidth}
       strokeCap="round"
     />
   );

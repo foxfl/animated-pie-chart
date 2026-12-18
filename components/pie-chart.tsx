@@ -1,27 +1,13 @@
 import { useEffect, useMemo } from "react";
-
-import { Canvas, Group } from "@shopify/react-native-skia";
 import { View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import { useSharedValue, withTiming } from "react-native-reanimated";
+import { Canvas } from "react-native-skia";
+import { scheduleOnRN } from "react-native-worklets";
 
-import { PieSliceProvider } from "@/contexts/pie-slice-context";
-import { checkIfDistanceIsInsideArc } from "@/lib/charts/is-point-in-arc";
-import { handlePieTouch } from "@/lib/charts/touch-handler";
-import { PieChartDataEntry, PieSlice } from "./pie-slice";
-
-const GAP = 8;
-const SIZE = 260; // Base SIZE
-const BASE_STROKE_WIDTH = 12;
-const MAX_STROKE_WIDTH = BASE_STROKE_WIDTH * 1.5; // Maximum stroke width during animation
-
-// Calculate required PADDING to prevent cutoff
-const PADDING = MAX_STROKE_WIDTH + 4; // Add a little extra space
-const ADJUSTED_SIZE = SIZE + PADDING * 2; // Increase canvas SIZE
-const CENTER = ADJUSTED_SIZE / 2; // New CENTER point
-
-// Adjust radius to maintain same visible SIZE
-const RADIUS = SIZE / 2;
+import { ADJUSTED_SIZE } from "@/lib/charts/constants";
+import { findSliceAt } from "@/lib/charts/hit-test";
+import { PieSlice, type PieChartDataEntry } from "./pie-slice";
 
 interface PieChartProps {
   data: PieChartDataEntry[];
@@ -29,113 +15,56 @@ interface PieChartProps {
 }
 
 export function PieChart({ data, onSlicePress }: PieChartProps) {
-  // Memoize the data to prevent regeneration on every render
+  const progress = useSharedValue(0);
+  const selectedSlice = useSharedValue<number | null>(null);
 
   const totalValue = useMemo(
     () => data.reduce((sum, item) => sum + item.value, 0),
     [data]
   );
 
-  // Animation shared values
-  const pieAnimation = useSharedValue(0);
+  const slices = useMemo(() => {
+    let currentAngle = -90; // Start at the top
 
-  // Add state for selected slice
-  const selectedSlice = useSharedValue<number | null>(null);
-
-  // Reusable animation function
-
-  // Trigger animations only on mount and when progress changes
-  useEffect(() => {
-    pieAnimation.value = 0;
-
-    // Animate progress over 600ms
-    pieAnimation.value = withTiming(1, { duration: 800 });
-  }, [data]);
-
-  const pieChartSlices = useMemo(() => {
-    let currentAngle = -90; // Start from top
-
-    return data.map((item, index) => {
-      const proportion = item.value / totalValue;
-      const fullSweepAngle = proportion * 360;
-
-      const segmentStart = currentAngle;
+    return data.map((item) => {
+      const fullSweepAngle = (item.value / totalValue) * 360;
+      const startAngle = currentAngle;
       currentAngle += fullSweepAngle;
 
-      return {
-        startAngle: segmentStart,
-        fullSweepAngle,
-        item: item,
-        index: index,
-        radius: RADIUS,
-        center: CENTER,
-        gap: GAP,
-        strokeWidth: BASE_STROKE_WIDTH,
-      };
+      return { item, startAngle, fullSweepAngle };
     });
+  }, [data, totalValue]);
+
+  // Restart the entry animation whenever the data changes
+  useEffect(() => {
+    progress.value = 0;
+    progress.value = withTiming(1, { duration: 800 });
   }, [data]);
 
-  // Modify tap handler to log angles for debugging
-  const tap = Gesture.Tap().onStart((e) => {
-    if (!onSlicePress) return;
+  // Tapping a slice selects it, tapping it again deselects it
+  const tap = useTapGesture({
+    onActivate: (event) => {
+      const index = findSliceAt({ x: event.x, y: event.y, slices });
+      if (index === null) return;
 
-    const isWithinPie = checkIfDistanceIsInsideArc({
-      x: e.x,
-      y: e.y,
-      centerX: CENTER,
-      centerY: CENTER,
-      radius: RADIUS,
-      strokeWidth: BASE_STROKE_WIDTH,
-    });
-    if (isWithinPie) {
-      handlePieTouch({
-        centerX: CENTER,
-        centerY: CENTER,
-        data,
-        totalValue,
-        gap: GAP,
-        radius: RADIUS,
-        x: e.x,
-        y: e.y,
-        onSlicePress,
-        selectedSlice,
-      });
-    }
+      selectedSlice.value = selectedSlice.value === index ? null : index;
+      scheduleOnRN(onSlicePress, index);
+    },
   });
 
   return (
-    <View
-      style={{
-        width: "100%",
-        flex: 1,
-        height: 300,
-        justifyContent: "center",
-        alignItems: "center",
-        borderRadius: 10,
-      }}
-    >
+    <View style={{ height: 300, justifyContent: "center", alignItems: "center" }}>
       <GestureDetector gesture={tap}>
-        <Canvas
-          style={{
-            width: ADJUSTED_SIZE,
-            height: ADJUSTED_SIZE,
-          }}
-        >
-          <Group>
-            {pieChartSlices.map((slice, index) => (
-              <PieSliceProvider
-                key={index}
-                slice={{
-                  ...slice,
-                  index,
-                  animatedValue: pieAnimation,
-                  selectedSlice,
-                }}
-              >
-                <PieSlice />
-              </PieSliceProvider>
-            ))}
-          </Group>
+        <Canvas style={{ width: ADJUSTED_SIZE, height: ADJUSTED_SIZE }}>
+          {slices.map((slice, index) => (
+            <PieSlice
+              key={slice.item.label}
+              {...slice}
+              index={index}
+              progress={progress}
+              selectedSlice={selectedSlice}
+            />
+          ))}
         </Canvas>
       </GestureDetector>
     </View>
