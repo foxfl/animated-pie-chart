@@ -35,8 +35,10 @@ export function PieChart({ data, onSlicePress }: PieChartProps) {
     });
   }, [data, totalValue]);
 
-  // Restart the entry animation whenever the data changes
+  // Restart the entry animation whenever the data changes,
+  // and clear the selection, since the old index may not exist anymore
   useEffect(() => {
+    selectedSlice.value = null;
     progress.value = 0;
     progress.value = withTiming(1, { duration: 800 });
   }, [data]);
